@@ -2,11 +2,11 @@
 from collections import Counter
 from operator import attrgetter
 
-from django.db.models.fields import FieldDoesNotExist
+from django.core.exceptions import FieldDoesNotExist
 from django.db import transaction
 from django.db.models.deletion import Collector, sql, signals
 from django.utils.timezone import now
-from django.utils import six
+#from django.utils import six
 
 
 class LogicalDeleteOptions(object):

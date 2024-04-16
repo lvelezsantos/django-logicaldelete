@@ -4,8 +4,8 @@ from django.contrib.admin.utils import get_deleted_objects, model_ngettext
 from django.core.exceptions import PermissionDenied
 from django.db import router
 from django.template.response import TemplateResponse
-from django.utils.encoding import force_text
-from django.utils.translation import ugettext as _, ugettext_lazy
+from django.utils.encoding import force_str
+from django.utils.translation import gettext as _, gettext_lazy
 
 
 def undelete_selected(modeladmin, request, queryset):
@@ -83,7 +83,7 @@ def undelete_selected(modeladmin, request, queryset):
     ], context)
 
 
-undelete_selected.short_description = ugettext_lazy("Restore selected %(verbose_name_plural)s")
+undelete_selected.short_description = gettext_lazy("Restore selected %(verbose_name_plural)s")
 
 
 def delete_complete(modeladmin, request, queryset):
@@ -160,4 +160,4 @@ def delete_complete(modeladmin, request, queryset):
         "admin/delete_selected_complete_confirmation.html"
     ], context)
 
-delete_complete.short_description = ugettext_lazy("Delete complete selected %(verbose_name_plural)s")
+delete_complete.short_description = gettext_lazy("Delete complete selected %(verbose_name_plural)s")

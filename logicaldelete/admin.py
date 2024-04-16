@@ -8,8 +8,8 @@ from django.db import router
 from django.http import Http404
 from django.template.response import TemplateResponse
 from django.utils.encoding import force_unicode
-from django.utils.translation import ugettext_lazy
-from django.utils.translation import ugettext as _
+from django.utils.translation import gettext_lazy
+from django.utils.translation import gettext as _
 
 from logicaldelete.actions import undelete_selected, delete_complete
 from logicaldelete.forms import LogicalModelForm

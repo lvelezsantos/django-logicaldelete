@@ -1,7 +1,7 @@
 from django.db import models, router
 from django.db.models.deletion import Collector
 from django.utils import timezone
-from django.utils.translation import ugettext_lazy as _
+from django.utils.translation import gettext_lazy as _
 
 from logicaldelete.deletion import LogicalDeleteCollector
 from logicaldelete import managers
