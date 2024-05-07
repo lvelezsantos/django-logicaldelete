@@ -8,16 +8,16 @@ from logicaldelete.deletion import LogicalDeleteCollector
 class LogicalDeleteQuerySet(QuerySet):
 
     def delete(self):
-        """
-        Deletes the records in the current QuerySet.
-        """
-        assert self.query.can_filter(), \
-            "Cannot use 'limit' or 'offset' with delete."
-
+        """Delete the records in the current QuerySet."""
+        self._not_support_combined_queries("delete")
+        if self.query.is_sliced:
+            raise TypeError("Cannot use 'limit' or 'offset' with delete().")
+        if self.query.distinct or self.query.distinct_fields:
+            raise TypeError("Cannot call delete() after .distinct().")
         if self._fields is not None:
             raise TypeError("Cannot call delete() after .values() or .values_list()")
 
-        del_query = self._clone()
+        del_query = self._chain()
 
         # The delete is actually 2 queries - one to find related objects,
         # and one to delete. Make sure that the discovery of related
@@ -29,7 +29,7 @@ class LogicalDeleteQuerySet(QuerySet):
         del_query.query.select_related = False
         del_query.query.clear_ordering()
 
-        collector = LogicalDeleteCollector(using=del_query.db)
+        collector = LogicalDeleteCollector(using=del_query.db, origin=self)
         collector.collect(del_query)
         deleted, _rows_count = collector.delete()
 
@@ -60,7 +60,7 @@ class LogicalDeleteQuerySet(QuerySet):
         # Disable non-supported fields.
         del_query.query.select_for_update = False
         del_query.query.select_related = False
-        del_query.query.clear_ordering(force_empty=True)
+        del_query.query.clear_ordering(force=True)
 
         collector = Collector(using=del_query.db)
         collector.collect(del_query)
