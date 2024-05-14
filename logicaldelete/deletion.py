@@ -4,9 +4,11 @@ from operator import attrgetter
 
 import six
 from django.core.exceptions import FieldDoesNotExist
-from django.db import transaction
+from django.db import transaction, models
 from django.db.models.deletion import Collector, sql, signals
 from django.utils.timezone import now
+from functools import partial, reduce
+from operator import attrgetter, or_
 
 
 
@@ -39,56 +41,87 @@ class LogicalDeleteCollector(Collector):
         # number of objects deleted for each model label
         deleted_counter = Counter()
 
+        # Optimize for the case with a single obj and no dependencies
+        if len(self.data) == 1 and len(instances) == 1:
+            instance = list(instances)[0]
+            if self.can_fast_delete(instance):
+                with transaction.mark_for_rollback_on_error(self.using):
+                    # Changed delete for update for can logical delete the instance
+                    count = sql.UpdateQuery(model).update_batch(
+                        [instance.pk], {"date_removed": date_removed}, self.using
+                    )
+                setattr(instance, model._meta.pk.attname, None)
+                return count, {model._meta.label: count}
+
         with transaction.atomic(using=self.using, savepoint=False):
             # send pre_delete signals
             for model, obj in self.instances_with_model():
                 if not model._meta.auto_created:
                     signals.pre_delete.send(
-                        sender=model, instance=obj, using=self.using
+                        sender=model,
+                        instance=obj,
+                        using=self.using,
+                        origin=self.origin,
                     )
 
             # fast deletes
             for qs in self.fast_deletes:
                 # We avoid to send an error when I try to update tables in many to many relationships
                 try:
-                    qs.update(date_removed=date_removed)
-                    # deleted_counter[qs.model._meta.label] += count
+                    count = qs.update(date_removed=date_removed, using=self.using)
                 except FieldDoesNotExist:
-                    pass
+                    count = None
+
+                if count:
+                    deleted_counter[qs.model._meta.label] += count
 
             # update fields
-            for model, instances_for_fieldvalues in six.iteritems(self.field_updates):
-                query = sql.UpdateQuery(model)
-                for (field, value), instances in six.iteritems(instances_for_fieldvalues):
-                    query.update_batch([obj.pk for obj in instances],
-                                       {field.name: value}, self.using)
+            for (field, value), instances_list in self.field_updates.items():
+                updates = []
+                objs = []
+                for instances in instances_list:
+                    if (
+                            isinstance(instances, models.QuerySet)
+                            and instances._result_cache is None
+                    ):
+                        updates.append(instances)
+                    else:
+                        objs.extend(instances)
+                if updates:
+                    combined_updates = reduce(or_, updates)
+                    combined_updates.update(**{field.name: value})
+                if objs:
+                    model = objs[0].__class__
+                    query = sql.UpdateQuery(model)
+                    query.update_batch(
+                        list({obj.pk for obj in objs}), {field.name: value}, self.using
+                    )
 
             # reverse instance collections
-            for instances in six.itervalues(self.data):
+            for instances in self.data.values():
                 instances.reverse()
 
             # delete instances
-            for model, instances in six.iteritems(self.data):
+            for model, instances in self.data.items():
                 query = sql.UpdateQuery(model)
                 pk_list = [obj.pk for obj in instances]
                 query.update_batch(pk_list, {'date_removed': date_removed}, self.using)
-                # deleted_counter[model._meta.label] += count
+                count = len(pk_list)
+                if count:
+                    deleted_counter[model._meta.label] += count
 
                 if not model._meta.auto_created:
                     for obj in instances:
                         signals.post_delete.send(
-                            sender=model, instance=obj, using=self.using
+                            sender=model,
+                            instance=obj,
+                            using=self.using,
+                            origin=self.origin,
                         )
 
-        # update collected instances
-        for model, instances_for_fieldvalues in six.iteritems(self.field_updates):
-            for (field, value), instances in six.iteritems(instances_for_fieldvalues):
-                for obj in instances:
-                    setattr(obj, field.attname, value)
-        for model, instances in six.iteritems(self.data):
+        for model, instances in self.data.items():
             for instance in instances:
                 setattr(instance, model._meta.pk.attname, None)
-
         return sum(deleted_counter.values()), dict(deleted_counter)
 
     def delete(self):
