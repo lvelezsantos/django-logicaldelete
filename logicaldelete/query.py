@@ -77,13 +77,15 @@ class LogicalDeleteQuerySet(QuerySet):
         """
         Deletes the records in the current QuerySet.
         """
-        assert self.query.can_filter(), \
-            "Cannot use 'limit' or 'offset' with delete."
-
+        self._not_support_combined_queries("delete")
+        if self.query.is_sliced:
+            raise TypeError("Cannot use 'limit' or 'offset' with undelete().")
+        if self.query.distinct or self.query.distinct_fields:
+            raise TypeError("Cannot call undelete() after .distinct().")
         if self._fields is not None:
-            raise TypeError("Cannot call delete() after .values() or .values_list()")
+            raise TypeError("Cannot call undelete() after .values() or .values_list()")
 
-        del_query = self._clone()
+        del_query = self._chain()
 
         # The delete is actually 2 queries - one to find related objects,
         # and one to delete. Make sure that the discovery of related
@@ -93,9 +95,9 @@ class LogicalDeleteQuerySet(QuerySet):
         # Disable non-supported fields.
         del_query.query.select_for_update = False
         del_query.query.select_related = False
-        del_query.query.clear_ordering(force_empty=True)
+        del_query.query.clear_ordering(force=True)
 
-        collector = LogicalDeleteCollector(using=del_query.db)
+        collector = LogicalDeleteCollector(using=del_query.db, origin=self)
         collector.collect(del_query)
         deleted, _rows_count = collector.undelete()
 
