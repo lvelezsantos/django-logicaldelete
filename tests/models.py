@@ -16,3 +16,22 @@ class Alumno(LogicalModel):
 
 class Aula(LogicalModel):
     curso = models.ForeignKey(Curso, null=True, on_delete=models.SET_NULL)
+
+
+class Nota(LogicalModel):
+    """Leaf model: nothing points to it, so it takes the fast delete path."""
+    alumno = models.ForeignKey(Alumno, on_delete=models.CASCADE)
+
+
+class Archivo(models.Model):
+    """Not logical and leaf."""
+    curso = models.ForeignKey(Curso, on_delete=models.CASCADE)
+
+
+class Carpeta(models.Model):
+    """Not logical, with rows that depend on it."""
+    curso = models.ForeignKey(Curso, on_delete=models.CASCADE)
+
+
+class Hoja(models.Model):
+    carpeta = models.ForeignKey(Carpeta, on_delete=models.CASCADE)

@@ -36,7 +36,7 @@ class LogicalModel(models.Model):
             (self._meta.object_name, self._meta.pk.attname)
         )
 
-        collector = LogicalDeleteCollector(using=using)
+        collector = LogicalDeleteCollector(using=using, origin=self)
         collector.collect([self], keep_parents=keep_parents)
         return collector.delete()
 
@@ -62,7 +62,7 @@ class LogicalModel(models.Model):
             (self._meta.object_name, self._meta.pk.attname)
         )
 
-        collector = LogicalDeleteCollector(using=using)
+        collector = LogicalDeleteCollector(using=using, origin=self)
         collector.collect([self], keep_parents=keep_parents)
         return collector.undelete()
 
