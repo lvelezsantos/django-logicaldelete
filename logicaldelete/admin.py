@@ -84,6 +84,32 @@ class LogicalModelAdmin(admin.ModelAdmin):
             qs = qs.order_by(*ordering)
         return qs
 
+    def _log_entry(self, request, object, object_repr, action_flag):
+        from django.contrib.admin.models import LogEntry
+
+        # Django 5.1 reemplaza log_action() (obsoleto) por log_actions().
+        if hasattr(LogEntry.objects, 'log_actions'):
+            return LogEntry.objects.log_actions(
+                user_id=request.user.pk,
+                queryset=[object],
+                action_flag=action_flag,
+                single_object=True,
+            )
+
+        return LogEntry.objects.log_action(
+            user_id=request.user.pk,
+            content_type_id=get_content_type_for_model(object).pk,
+            object_id=object.pk,
+            object_repr=object_repr,
+            action_flag=action_flag,
+        )
+
+    def log_deletions(self, request, queryset):
+        """
+        Django 5.1+ calls this instead of log_deletion().
+        """
+        return [self.log_deletion(request, obj, str(obj)) for obj in queryset]
+
     def log_deletion(self, request, object, object_repr):
         """
         Log that an object will be logical deleted. Note that this method must be
@@ -91,14 +117,7 @@ class LogicalModelAdmin(admin.ModelAdmin):
 
         The default implementation creates an admin LogEntry object.
         """
-        from django.contrib.admin.models import LogEntry
-        return LogEntry.objects.log_action(
-            user_id=request.user.pk,
-            content_type_id=get_content_type_for_model(object).pk,
-            object_id=object.pk,
-            object_repr=object_repr,
-            action_flag=LOGICAL_DELETION,
-        )
+        return self._log_entry(request, object, object_repr, LOGICAL_DELETION)
 
     def log_deletion_complete(self, request, object, object_repr):
         """
@@ -107,14 +126,8 @@ class LogicalModelAdmin(admin.ModelAdmin):
 
         The default implementation creates an admin LogEntry object.
         """
-        from django.contrib.admin.models import LogEntry, DELETION
-        return LogEntry.objects.log_action(
-            user_id=request.user.pk,
-            content_type_id=get_content_type_for_model(object).pk,
-            object_id=object.pk,
-            object_repr=object_repr,
-            action_flag=DELETION,
-        )
+        from django.contrib.admin.models import DELETION
+        return self._log_entry(request, object, object_repr, DELETION)
 
     def log_restore(self, request, object, object_repr):
         """
@@ -123,11 +136,4 @@ class LogicalModelAdmin(admin.ModelAdmin):
 
         The default implementation creates an admin LogEntry object.
         """
-        from django.contrib.admin.models import LogEntry
-        return LogEntry.objects.log_action(
-            user_id=request.user.pk,
-            content_type_id=get_content_type_for_model(object).pk,
-            object_id=object.pk,
-            object_repr=object_repr,
-            action_flag=LOGICAL_RESTORE,
-        )
+        return self._log_entry(request, object, object_repr, LOGICAL_RESTORE)

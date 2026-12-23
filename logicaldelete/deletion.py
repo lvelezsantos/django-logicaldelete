@@ -2,7 +2,7 @@
 from collections import Counter
 from operator import attrgetter
 
-import six
+import django
 from django.core.exceptions import FieldDoesNotExist
 from django.db import transaction, models
 from django.db.models.deletion import Collector, sql, signals
@@ -28,6 +28,20 @@ class LogicalDeleteOptions(object):
 
 
 class LogicalDeleteCollector(Collector):
+
+    def _field_updates_items(self):
+        """
+        Pairs of ((field, value), [instances, ...]), as Django 4.2+ stores them.
+        """
+        if django.VERSION >= (4, 2):
+            return self.field_updates.items()
+
+        # Django 4.1: {model: {(field, value): {instances}}}
+        return [
+            (field_value, [instances])
+            for updates in self.field_updates.values()
+            for field_value, instances in updates.items()
+        ]
 
     def delete_undelete(self, date_removed):
         # sort instance collections
@@ -76,7 +90,7 @@ class LogicalDeleteCollector(Collector):
                     deleted_counter[qs.model._meta.label] += count
 
             # update fields
-            for (field, value), instances_list in self.field_updates.items():
+            for (field, value), instances_list in self._field_updates_items():
                 updates = []
                 objs = []
                 for instances in instances_list:
