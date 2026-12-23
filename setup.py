@@ -11,6 +11,9 @@ setup(
     packages=[
         "logicaldelete"
     ],
+    package_data={
+        "logicaldelete": ["templates/admin/*.html"],
+    },
     license="BSD",
     classifiers=[
         "Development Status :: 5 - Beta",
